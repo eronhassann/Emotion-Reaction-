@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ultra Emotion Reaction Game 🎮</title>
+<style>
+  body {
+    font-family: 'Segoe UI', sans-serif;
+    margin:0;
+    height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background: linear-gradient(135deg, #141e30, #243b55);
+    color: #fff;
+    overflow: hidden;
+  }
+  h1 { color:#00e6c3; margin-bottom:15px; text-align:center; }
+
+  #loading { display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; width:100%; background:#141e30; position:absolute; top:0; left:0; z-index:10; }
+  #loading span { margin-top:20px; font-size:20px; }
+  .spinner { border:8px solid #f3f3f3; border-top:8px solid #00e676; border-radius:50%; width:80px; height:80px; animation:spin 1s linear infinite; }
+  @keyframes spin { 100% { transform:rotate(360deg); } }
+
+  #menu, #game, #gameOver { text-align:center; background: rgba(0,0,0,0.6); padding:20px; border-radius:15px; box-shadow:0 8px 20px rgba(0,0,0,0.6); max-width:450px; transition:all 0.5s ease; }
+  #game, #gameOver { display:none; }
+
+  button { padding:12px 25px; margin:10px; font-size:18px; font-weight:bold; border:none; border-radius:8px; cursor:pointer; transition:transform 0.2s; }
+  button:hover { transform: scale(1.05); }
+  .greenBtn { background:#00e676; color:#000; }
+  .greenBtn:hover { background:#1de9b6; }
+  .blueBtn { background:#2196f3; color:#fff; }
+  .blueBtn:hover { background:#42a5f5; }
+
+  #emotion { font-size:70px; margin:20px 0; animation: pulse 1s infinite; }
+  @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform:scale(1.2); } }
+  #buttons { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-top:10px; }
+  #status { margin-top:15px; font-weight:bold; min-height:24px; }
+  .result-box { margin:15px 0; padding:10px; background: rgba(255,255,255,0.1); border-radius:10px; }
+  .highlight { color:#ffea00; font-weight:bold; }
+  ul { list-style:none; padding:0; }
+  li { background: rgba(255,255,255,0.1); margin:5px 0; padding:5px; border-radius:6px; }
+
+  #progressBar { height:15px; background:rgba(255,255,255,0.2); border-radius:10px; margin:10px 0; overflow:hidden; }
+  #progress { height:100%; background:#00e676; width:0%; transition: width 0.05s linear; }
+
+  .ad-banner { background:#333; color:#fff; padding:10px; margin:10px 0; border-radius:8px; font-size:14px; }
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="spinner"></div>
+  <span>Loading Game...</span>
+</div>
+
+<div id="menu">
+  <h1>Ultra Emotion Reaction Game 🎮</h1>
+  <p>Let's see how quickly you can react to emotions</p> 
+  <p>🏆 Best Score: <span id="bestScore">0</span></p>
+  <h3>Choose Mode:</h3>
+  <div class="modes">
+    <button class="greenBtn" onclick="startGame('easy')">😀 Easy</button>
+    <button class="greenBtn" onclick="startGame('normal')">😎 Normal</button>
+    <button class="greenBtn" onclick="startGame('hard')">🔥 Hard</button>
+  </div>
+  <h3>📊 Leaderboard</h3>
+  <ul id="leaderboard"></ul>
+  <div class="ad-banner">Ad Banner Placeholder</div>
+</div>
+
+<div id="game">
+  <p>
+    Mode: <span id="modeName"></span> |
+    Level: <span id="level">1</span> |
+    Score: <span id="score">0</span> |
+    Health: <span id="health">3</span> |
+    Streak: <span id="streak">0</span>
+  </p>
+  <div id="emotion">❔</div>
+  <div id="buttons"></div>
+  <div id="progressBar"><div id="progress"></div></div>
+  <div id="status"></div>
+</div>
+
+<div id="gameOver">
+  <h2>🏁 Game Over!</h2>
+  <div class="result-box">
+    <p>⭐ Final Score: <span id="finalScore"></span></p>
+    <p>📈 Highest Level: <span id="finalLevel"></span></p>
+    <p>❤️ Health Left: <span id="finalHealth"></span></p>
+    <p>🎮 Mode Played: <span id="finalMode"></span></p>
+    <p>🔥 Max Streak: <span id="finalStreak"></span></p>
+    <p>🏆 Best Score: <span id="showBestScore" class="highlight"></span></p>
+  </div>
+  <h3>📊 Leaderboard</h3>
+  <ul id="finalLeaderboard"></ul>
+  <button class="greenBtn" onclick="startGame(currentMode)">🔄 Try Again</button>
+  <button class="blueBtn" onclick="goMenu()">🏠 Main Menu</button>
+  <div class="ad-banner">Ad Banner Placeholder</div>
+</div>
+
+<audio id="bgMusic" src="assets/sounds/bgMusic.mp3" loop></audio>
+<audio id="soundCorrect" src="assets/sounds/soundCorrect.mp3"></audio>
+<audio id="soundWrong" src="assets/sounds/soundWrong.mp3"></audio>
+<audio id="soundGameOver" src="assets/sounds/soundGameOver.mp3"></audio>
+<audio id="soundLevelUp" src="assets/sounds/soundLevelUp.mp3"></audio>
+
+<script>
+let emotions = [], currentEmotion = null;
+let score = 0, health = 3, level = 1, speed = 2000, streak = 0, maxStreak = 0;
+let emotionTimer = null, bestScore = localStorage.getItem("bestScore") || 0;
+let leaderboard = JSON.parse(localStorage.getItem("leaderboard")) || [];
+let currentMode = "normal", progressInterval = null, progressTime = 0;
+
+const modes = { easy: {name: "Easy", health: 5, speed: 2500, reduce: 200}, normal: {name: "Normal", health: 3, speed: 2000, reduce: 150}, hard: {name: "Hard", health: 2, speed: 1500, reduce: 120} };
+document.getElementById("bestScore").textContent = bestScore;
+
+function generateEmotions(num){ const base = ["😃","😡","😢","😎","😲","🤔","😴","😂","😭","🤯","🥶","🥳","😱","🙃","🤡","😇","😈","🤓","🥵","🤤"]; return Array.from({length:num}, (_, i) => base[i % base.length]); }
+
+function loadButtons(){ const btns = document.getElementById("buttons"); btns.innerHTML = ""; let shuffled = [...emotions].sort(() => Math.random() - 0.5); shuffled.forEach(em => { let b = document.createElement("button"); b.textContent = em; b.onclick = () => checkAnswer(em); btns.appendChild(b); }); }
+
+function startProgressBar(){ clearInterval(progressInterval); progressTime=0; const progress = document.getElementById("progress"); progress.style.width="0%"; progressInterval=setInterval(()=>{ progressTime+=50; let percent=(progressTime/speed)*100; progress.style.width=percent+"%"; if(progressTime>=speed){ health--; streak=0; updateUI(); checkGameOver(); nextEmotion(); progressTime=0; } },50); }
+
+function nextEmotion(){ currentEmotion=emotions[Math.floor(Math.random()*emotions.length)]; document.getElementById("emotion").textContent=currentEmotion; progressTime=0; }
+
+function checkAnswer(choice){ if(choice===currentEmotion){ score++; streak++; if(streak>maxStreak) maxStreak=streak; document.getElementById("status").textContent="✅ Correct!"; document.getElementById("soundCorrect").play(); if(score%10===0) levelUp(); } else { health--; streak=0; document.getElementById("status").textContent="❌ Wrong!"; document.getElementById("soundWrong").play(); checkGameOver(); } updateUI(); progressTime=0; nextEmotion(); }
+
+function levelUp(){ level++; speed=Math.max(500, speed-modes[currentMode].reduce); emotions=generateEmotions(Math.min(4+level,30)); loadButtons(); document.getElementById("soundLevelUp").play(); clearInterval(emotionTimer); emotionTimer=setInterval(nextEmotion, speed); startProgressBar(); }
+
+function updateUI(){ document.getElementById("score").textContent=score; document.getElementById("health").textContent=health; document.getElementById("level").textContent=level; document.getElementById("streak").textContent=streak; }
+
+function checkGameOver(){ if(health<=0) endGame(); }
+
+function startGame(mode){ document.getElementById("loading").style.display="none"; document.getElementById("menu").style.display="none"; document.getElementById("gameOver").style.display="none"; document.getElementById("game").style.display="block"; currentMode=mode; document.getElementById("modeName").textContent=modes[mode].name; score=0; health=modes[mode].health; level=1; speed=modes[mode].speed; streak=0; maxStreak=0; emotions=generateEmotions(4); loadButtons(); updateUI(); nextEmotion(); clearInterval(emotionTimer); emotionTimer=setInterval(nextEmotion, speed); startProgressBar(); let bgMusic=document.getElementById("bgMusic"); bgMusic.volume=0.3; bgMusic.play(); }
+
+function endGame(){ clearInterval(emotionTimer); clearInterval(progressInterval); document.getElementById("game").style.display="none"; document.getElementById("gameOver").style.display="block"; document.getElementById("bgMusic").pause(); document.getElementById("soundGameOver").play
